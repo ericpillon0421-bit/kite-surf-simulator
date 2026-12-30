@@ -81,9 +81,11 @@
     }
     .mobile-controls button:active { background: rgba(255,255,255,.28); }
     .bar-touch-hint {
-      display: none; position: fixed; left: 50%; bottom: 82px; transform: translateX(-50%);
-      max-width: calc(100vw - 32px); color: var(--muted); font-size: 10px;
-      text-align: center; white-space: nowrap; pointer-events: none;
+      display: none; position: fixed; top: 44%; left: 50%; transform: translateX(-50%);
+      max-width: min(260px, calc(100vw - 32px)); padding: 6px 9px;
+      border: 1px solid var(--line); border-radius: 10px; background: var(--glass);
+      color: var(--muted); font-size: 10px; line-height: 1.4;
+      text-align: center; pointer-events: none; backdrop-filter: blur(14px);
       text-shadow: 0 1px 5px rgba(7, 45, 64, .5);
     }
     @media (max-width: 650px) {
