@@ -5,8 +5,10 @@ Simulateur jouable dans le navigateur, sans installation ni dépendances.
 ## Jouer en local
 
 Ouvrir `index.html` dans un navigateur. Piloter avec les flèches ou WASD ;
-maintenir Espace pour choquer la barre. Sur mobile, utiliser les boutons à
-l'écran.
+maintenir Espace pour border la barre. Sur mobile, toucher les deux côtés de
+la barre avec deux doigts : les déplacer en sens opposés dirige l'aile, et
+tirer les deux vers soi borde la barre. Les boutons à l'écran restent
+disponibles en complément.
 
 ## Publier avec GitHub Pages
 

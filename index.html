@@ -19,7 +19,7 @@
     * { box-sizing: border-box; }
     html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
     body { background: #65bfdc; color: var(--ink); }
-    #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
     .vignette {
       position: fixed; inset: 0; pointer-events: none;
       background: linear-gradient(180deg, rgba(5, 35, 57, .2), transparent 24%, transparent 69%, rgba(2, 31, 45, .24));
@@ -80,6 +80,12 @@
       touch-action: none;
     }
     .mobile-controls button:active { background: rgba(255,255,255,.28); }
+    .bar-touch-hint {
+      display: none; position: fixed; left: 50%; bottom: 82px; transform: translateX(-50%);
+      max-width: calc(100vw - 32px); color: var(--muted); font-size: 10px;
+      text-align: center; white-space: nowrap; pointer-events: none;
+      text-shadow: 0 1px 5px rgba(7, 45, 64, .5);
+    }
     @media (max-width: 650px) {
       .topbar { padding: 18px; }
       .brand-mark { width: 36px; height: 36px; }
@@ -91,6 +97,7 @@
       .center-label { top: 19%; }
       .help { display: none; }
       .mobile-controls { display: flex; }
+      .bar-touch-hint { display: block; }
       .speed-card { bottom: 34px; }
     }
     @media (max-width: 390px) {
@@ -123,6 +130,7 @@
     <div class="speed-caption">VITESSE</div><span class="speed-number" id="speed">12</span><span class="speed-unit">KM/H</span>
   </div>
   <div class="help"><strong>Pilote ton aile</strong><br><span class="key">←</span> <span class="key">→</span> Diriger &nbsp; <span class="key">↑</span> <span class="key">↓</span> Zénith / descendre<br><span class="key">Espace</span> Maintenir pour border, relâcher pour choquer</div>
+  <div class="bar-touch-hint" aria-hidden="true">Un doigt de chaque côté de la barre ; tire les deux vers toi pour border</div>
   <div class="mobile-controls" aria-label="Commandes de pilotage">
     <button data-key="ArrowLeft" aria-label="Diriger à gauche">←</button>
     <button data-key="ArrowUp" aria-label="Monter l'aile">↑</button>
@@ -135,6 +143,7 @@
       const ctx = canvas.getContext("2d");
       const speedDisplay = document.getElementById("speed");
       const keys = new Set();
+      const barTouches = { left: null, right: null };
       const kite = { x: 0, y: 0, angle: .42, angularVelocity: 0, bank: 0, lastDirection: 1 };
       let width = 0, height = 0, dpr = 1, time = 0, speed = 12, powered = false;
       let barDrop = 0, barImpact = 0;
@@ -529,9 +538,53 @@
         return { cx, baseY, barWidth, left, right, hook };
       }
 
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function getBarPull(side) {
+        const touch = barTouches[side];
+        return touch ? clamp((touch.y - touch.startY) / 70, -1, 1) : 0;
+      }
+
+      function startBarTouch(event) {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left, y = event.clientY - rect.top;
+        const bar = getBarGeometry();
+        const leftDistance = Math.hypot(x - bar.left.x, y - bar.left.y);
+        const rightDistance = Math.hypot(x - bar.right.x, y - bar.right.y);
+        const side = leftDistance <= rightDistance ? "left" : "right";
+        if (Math.min(leftDistance, rightDistance) > 64 || barTouches[side]) return;
+
+        event.preventDefault();
+        canvas.setPointerCapture(event.pointerId);
+        barTouches[side] = { pointerId: event.pointerId, startY: y, y };
+      }
+
+      function moveBarTouch(event) {
+        const touch = Object.values(barTouches).find(value => value && value.pointerId === event.pointerId);
+        if (!touch) return;
+        event.preventDefault();
+        touch.y = event.clientY - canvas.getBoundingClientRect().top;
+      }
+
+      function endBarTouch(event) {
+        for (const side of ["left", "right"]) {
+          if (barTouches[side] && barTouches[side].pointerId === event.pointerId) barTouches[side] = null;
+        }
+      }
+
       function update(dt) {
-        const steering = (keys.has("ArrowRight") || keys.has("d") || keys.has("D") ? 1 : 0)
+        const keyboardSteering = (keys.has("ArrowRight") || keys.has("d") || keys.has("D") ? 1 : 0)
           - (keys.has("ArrowLeft") || keys.has("a") || keys.has("A") ? 1 : 0);
+        const touchSteering = getBarPull("right") - getBarPull("left");
+        const steering = clamp(keyboardSteering + touchSteering, -1, 1);
+        const touchPowered = barTouches.left && barTouches.right
+          && getBarPull("left") > .45 && getBarPull("right") > .45;
+        const nextPowered = keys.has(" ") || touchPowered;
+        if (nextPowered && !powered) barImpact = 1;
+        powered = nextPowered;
         if (steering) kite.lastDirection = steering;
         kite.bank += (steering * .75 - kite.bank) * Math.min(1, dt * 16);
         kite.angularVelocity += steering * 2.8 * dt;
@@ -569,18 +622,22 @@
 
       window.addEventListener("keydown", event => {
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
-        const firstPress = !keys.has(event.key);
         keys.add(event.key);
-        if (event.key === " " && firstPress) {
-          powered = true;
-          barImpact = 1;
-        }
       });
       window.addEventListener("keyup", event => {
         keys.delete(event.key);
-        if (event.key === " ") powered = false;
       });
-      window.addEventListener("blur", () => { keys.clear(); powered = false; });
+      window.addEventListener("blur", () => {
+        keys.clear();
+        barTouches.left = null;
+        barTouches.right = null;
+        powered = false;
+      });
+      canvas.addEventListener("pointerdown", startBarTouch);
+      canvas.addEventListener("pointermove", moveBarTouch);
+      canvas.addEventListener("pointerup", endBarTouch);
+      canvas.addEventListener("pointercancel", endBarTouch);
+      canvas.addEventListener("lostpointercapture", endBarTouch);
       document.querySelectorAll(".mobile-controls button").forEach(button => {
         const key = button.dataset.key;
         button.addEventListener("pointerdown", event => { event.preventDefault(); keys.add(key); button.setPointerCapture(event.pointerId); });
