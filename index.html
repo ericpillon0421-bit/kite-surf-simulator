@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#72c9e7">
+  <title>Kite — simulateur de kitesurf</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --ink: #f4fbff;
+      --muted: #c7e4ec;
+      --glass: rgba(7, 37, 55, .46);
+      --line: rgba(232, 250, 255, .2);
+    }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: #65bfdc; color: var(--ink); }
+    #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    .vignette {
+      position: fixed; inset: 0; pointer-events: none;
+      background: linear-gradient(180deg, rgba(5, 35, 57, .2), transparent 24%, transparent 69%, rgba(2, 31, 45, .24));
+    }
+    .topbar {
+      position: fixed; inset: 0 0 auto; display: flex; align-items: flex-start;
+      justify-content: space-between; padding: clamp(18px, 3vw, 36px);
+      pointer-events: none; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 42px; height: 42px; display: grid; place-items: center;
+      border: 1px solid rgba(255,255,255,.42); border-radius: 14px;
+      background: rgba(8, 50, 70, .28); backdrop-filter: blur(12px);
+      font-size: 21px; transform: rotate(-8deg);
+    }
+    .brand-name { font-size: 12px; letter-spacing: .22em; font-weight: 800; }
+    .brand-sub { margin-top: 4px; color: var(--muted); font-size: 11px; letter-spacing: .07em; }
+    .conditions {
+      display: flex; gap: 22px; align-items: center; padding: 12px 16px;
+      border: 1px solid var(--line); border-radius: 15px; background: var(--glass);
+      backdrop-filter: blur(14px);
+    }
+    .condition { min-width: 52px; }
+    .condition-label { display: block; color: var(--muted); font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
+    .condition-value { display: block; margin-top: 4px; font-size: 15px; font-weight: 700; }
+    .condition-value small { font-size: 10px; font-weight: 500; color: var(--muted); }
+    .center-label {
+      position: fixed; top: 18%; left: 50%; transform: translateX(-50%);
+      text-align: center; pointer-events: none; text-shadow: 0 2px 18px rgba(7, 45, 64, .18);
+    }
+    .center-label .eyebrow { font-size: 10px; letter-spacing: .28em; font-weight: 700; color: rgba(255,255,255,.78); }
+    .center-label h1 { margin: 8px 0 0; font-size: clamp(25px, 4vw, 43px); line-height: 1; letter-spacing: -.05em; font-weight: 600; }
+    .center-label p { margin: 9px 0 0; color: rgba(255,255,255,.82); font-size: 12px; letter-spacing: .04em; }
+    .speed-card {
+      position: fixed; left: clamp(18px, 3vw, 36px); bottom: clamp(24px, 5vh, 48px);
+      display: flex; align-items: flex-end; gap: 12px; pointer-events: none;
+    }
+    .speed-number { font-variant-numeric: tabular-nums; font-size: clamp(45px, 7vw, 72px); font-weight: 650; letter-spacing: -.075em; line-height: .85; }
+    .speed-unit { padding-bottom: 3px; color: var(--muted); font-size: 11px; letter-spacing: .13em; }
+    .speed-caption { position: absolute; top: -20px; left: 2px; font-size: 9px; letter-spacing: .2em; color: var(--muted); }
+    .help {
+      position: fixed; right: clamp(18px, 3vw, 36px); bottom: clamp(24px, 5vh, 48px);
+      max-width: 224px; padding: 14px 16px; border: 1px solid var(--line);
+      border-radius: 14px; background: var(--glass); backdrop-filter: blur(14px);
+      color: var(--muted); font-size: 11px; line-height: 1.65;
+    }
+    .help strong { color: var(--ink); font-weight: 650; }
+    .key {
+      display: inline-grid; min-width: 19px; height: 19px; padding: 0 4px;
+      place-items: center; margin: 0 1px; border: 1px solid rgba(255,255,255,.32);
+      border-radius: 5px; color: var(--ink); font-size: 10px; line-height: 1;
+    }
+    .mobile-controls { display: none; position: fixed; left: 50%; bottom: 25px; transform: translateX(-50%); gap: 9px; }
+    .mobile-controls button {
+      width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 14px;
+      color: white; background: var(--glass); backdrop-filter: blur(14px); font-size: 18px;
+      touch-action: none;
+    }
+    .mobile-controls button:active { background: rgba(255,255,255,.28); }
+    @media (max-width: 650px) {
+      .topbar { padding: 18px; }
+      .brand-mark { width: 36px; height: 36px; }
+      .brand-sub { display: none; }
+      .conditions { gap: 12px; padding: 10px 12px; }
+      .condition { min-width: auto; }
+      .condition-label { font-size: 8px; }
+      .condition-value { font-size: 13px; }
+      .center-label { top: 19%; }
+      .help { display: none; }
+      .mobile-controls { display: flex; }
+      .speed-card { bottom: 34px; }
+    }
+    @media (max-width: 390px) {
+      .conditions { gap: 9px; }
+      .condition:last-child { display: none; }
+      .speed-number { font-size: 50px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="Vue immersive sur l'océan et une aile de kitesurf"></canvas>
+  <div class="vignette"></div>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">↗</div>
+      <div><div class="brand-name">KITE / SESSION 01</div><div class="brand-sub">ÉCOLE DE GLISSE · LAGUNE</div></div>
+    </div>
+    <div class="conditions" aria-label="Conditions météo">
+      <div class="condition"><span class="condition-label">Vent</span><span class="condition-value">18 <small>nds</small></span></div>
+      <div class="condition"><span class="condition-label">Direction</span><span class="condition-value">↗ <small>side-on</small></span></div>
+      <div class="condition"><span class="condition-label">Eau</span><span class="condition-value">22° <small>C</small></span></div>
+    </div>
+  </header>
+  <div class="center-label">
+    <div class="eyebrow">LAGUNE · VENT RÉGULIER</div>
+    <h1>Prends le vent.</h1>
+    <p>Pilote ton aile et trouve ton rythme.</p>
+  </div>
+  <div class="speed-card">
+    <div class="speed-caption">VITESSE</div><span class="speed-number" id="speed">12</span><span class="speed-unit">KM/H</span>
+  </div>
+  <div class="help"><strong>Pilote ton aile</strong><br><span class="key">←</span> <span class="key">→</span> Diriger &nbsp; <span class="key">↑</span> <span class="key">↓</span> Zénith / descendre<br><span class="key">Espace</span> Maintenir pour border, relâcher pour choquer</div>
+  <div class="mobile-controls" aria-label="Commandes de pilotage">
+    <button data-key="ArrowLeft" aria-label="Diriger à gauche">←</button>
+    <button data-key="ArrowUp" aria-label="Monter l'aile">↑</button>
+    <button data-key="ArrowDown" aria-label="Descendre l'aile">↓</button>
+    <button data-key="ArrowRight" aria-label="Diriger à droite">→</button>
+  </div>
+  <script>
+    (() => {
+      const canvas = document.getElementById("scene");
+      const ctx = canvas.getContext("2d");
+      const speedDisplay = document.getElementById("speed");
+      const keys = new Set();
+      const kite = { x: 0, y: 0, angle: .42, angularVelocity: 0, bank: 0, lastDirection: 1 };
+      let width = 0, height = 0, dpr = 1, time = 0, speed = 12, powered = false;
+      let barDrop = 0, barImpact = 0;
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      function path(points, fill, stroke, lineWidth) {
+        ctx.beginPath();
+        points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth || 1; ctx.stroke(); }
+      }
+
+      function drawSky() {
+        const sky = ctx.createLinearGradient(0, 0, 0, height * .7);
+        sky.addColorStop(0, "#6ebbd5");
+        sky.addColorStop(.48, "#a4d9e3");
+        sky.addColorStop(1, "#f1e6cb");
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, width, height);
+
+        const sunX = width * .79, sunY = height * .19;
+        const glow = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, height * .24);
+        glow.addColorStop(0, "rgba(255,247,216,.55)");
+        glow.addColorStop(1, "rgba(255,247,216,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(sunX - height * .24, sunY - height * .24, height * .48, height * .48);
+        ctx.beginPath(); ctx.arc(sunX, sunY, Math.max(15, height * .027), 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,248,224,.85)"; ctx.fill();
+
+        for (let i = 0; i < 5; i++) {
+          const cloudX = ((i * 263 + time * (5 + i)) % (width + 220)) - 110;
+          const cloudY = height * (.16 + (i % 3) * .09);
+          ctx.fillStyle = `rgba(255,255,255,${.10 + (i % 2) * .06})`;
+          ctx.beginPath();
+          ctx.ellipse(cloudX, cloudY, 43 + i * 4, 7 + i % 3, -.04, 0, Math.PI * 2);
+          ctx.ellipse(cloudX - 18, cloudY + 2, 25, 6, -.04, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawIsland(horizon) {
+        const islandX = width * .5 - (kite.x - .5) * width * .9;
+        const islandWidth = Math.min(width * .29, 370);
+        const islandHeight = Math.min(height * .075, 66);
+        ctx.save();
+        ctx.translate(islandX, horizon + 2);
+        const land = ctx.createLinearGradient(0, -islandHeight, 0, 0);
+        land.addColorStop(0, "#607d70");
+        land.addColorStop(.55, "#3d6c60");
+        land.addColorStop(1, "#315953");
+        ctx.beginPath();
+        ctx.moveTo(-islandWidth * .5, 0);
+        ctx.quadraticCurveTo(-islandWidth * .39, -islandHeight * .3, -islandWidth * .28, -islandHeight * .24);
+        ctx.quadraticCurveTo(-islandWidth * .16, -islandHeight * .82, -islandWidth * .04, -islandHeight * .49);
+        ctx.quadraticCurveTo(islandWidth * .08, -islandHeight * 1.04, islandWidth * .2, -islandHeight * .48);
+        ctx.quadraticCurveTo(islandWidth * .34, -islandHeight * .7, islandWidth * .4, -islandHeight * .2);
+        ctx.quadraticCurveTo(islandWidth * .47, -islandHeight * .16, islandWidth * .5, 0);
+        ctx.closePath();
+        ctx.fillStyle = land;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-islandWidth * .43, -islandHeight * .04);
+        ctx.quadraticCurveTo(0, -islandHeight * .12, islandWidth * .45, -islandHeight * .03);
+        ctx.strokeStyle = "rgba(231,211,164,.75)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawWater() {
+        const horizon = height * .59;
+        const sea = ctx.createLinearGradient(0, horizon, 0, height);
+        sea.addColorStop(0, "#4d9da9");
+        sea.addColorStop(.45, "#267786");
+        sea.addColorStop(1, "#124b5d");
+        ctx.fillStyle = sea;
+        ctx.fillRect(0, horizon, width, height - horizon);
+
+        ctx.fillStyle = "rgba(236,225,194,.65)";
+        ctx.fillRect(0, horizon - 1, width, 2);
+        const glintX = width * .78;
+        for (let row = 0; row < 26; row++) {
+          const depth = (row / 26 + time * (.035 + speed * .003)) % 1;
+          const y = horizon + 9 + depth * depth * (height - horizon - 5);
+          const count = Math.max(8, Math.round(width / (95 - depth * 45)));
+          for (let i = 0; i < count; i++) {
+            const span = width / count;
+            const phase = time * .8 + i * 1.8 + row * 2.3;
+            const x = (i * span + Math.sin(phase) * (10 + depth * 26) + Math.sin(i * 8.6 + row * 4.1) * span * .18 + time * (7 + row * .7 + speed * .22)) % (width + span) - span * .5;
+            const waveY = y + Math.sin(time * 1.1 + i * 1.3 + row * 2.7) * (1 + depth * 3);
+            const len = (4 + depth * 22) * (.3 + (Math.sin(i * 9.1 + row * 2.4) + 1) * .35);
+            const glint = Math.max(0, 1 - Math.abs(x - glintX) / (24 + depth * width * .15));
+            ctx.beginPath();
+            ctx.moveTo(x, waveY);
+            ctx.quadraticCurveTo(x + len * .42, waveY - 1 - depth * 2 + Math.sin(phase) * 1.5, x + len, waveY + Math.sin(time * .9 + i * 1.6) * (1 + depth * 2));
+            ctx.strokeStyle = glint > .15
+              ? `rgba(255,244,208,${.1 + depth * .12 + glint * .3})`
+              : `rgba(221,248,239,${.07 + depth * .14})`;
+            ctx.lineWidth = .5 + depth * 1.35 + glint * 1.2;
+            ctx.stroke();
+          }
+        }
+        const wakeStrength = Math.max(0, Math.min(1, (speed - 7) / 26));
+        if (wakeStrength > 0) {
+          const centerX = width * .5, originY = height * .88;
+          ctx.save();
+          ctx.lineCap = "round";
+          for (const side of [-1, 1]) {
+            for (let lane = 0; lane < 3; lane++) {
+              const spread = 22 + lane * 17 + wakeStrength * 42;
+              const pulse = .78 + Math.sin(time * 8 + lane * 1.7) * .22;
+              ctx.beginPath();
+              ctx.moveTo(centerX + side * lane * 5, originY - lane * 4);
+              ctx.quadraticCurveTo(centerX + side * spread * .42, height * .76, centerX + side * spread, height * (.64 + lane * .012));
+              ctx.strokeStyle = `rgba(236,255,249,${wakeStrength * pulse * (.12 + (2 - lane) * .045)})`;
+              ctx.lineWidth = 1 + wakeStrength * (2.5 - lane * .55);
+              ctx.stroke();
+            }
+          }
+          for (let i = 0; i < Math.round(wakeStrength * 16); i++) {
+            const phase = (time * (1.4 + wakeStrength) + i * .173) % 1;
+            const spread = 8 + phase * (30 + wakeStrength * 80);
+            const side = i % 2 ? 1 : -1;
+            const x = centerX + side * spread;
+            const y = originY - phase * height * .28;
+            ctx.beginPath();
+            ctx.ellipse(x, y, 2 + phase * 3, 1 + phase * 1.5, side * .25, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(236,255,249,${wakeStrength * (1 - phase) * .55})`;
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        const glintY = horizon + 20;
+        const reflection = ctx.createLinearGradient(glintX - 70, glintY, glintX + 100, height);
+        reflection.addColorStop(0, "rgba(255,247,220,.18)");
+        reflection.addColorStop(1, "rgba(255,247,220,0)");
+        ctx.fillStyle = reflection;
+        ctx.beginPath();
+        ctx.moveTo(glintX - 8, horizon); ctx.lineTo(glintX + 8, horizon);
+        ctx.lineTo(glintX + 110, height); ctx.lineTo(glintX - 130, height); ctx.fill();
+        drawIsland(horizon);
+      }
+
+      function drawKite() {
+        const x = kite.x * width, y = kite.y * height;
+        const span = Math.min(width * .3, height * .38);
+        const wing = span * .5, rise = span * .5;
+        const tilt = kite.angle * .45 + kite.bank + kite.angularVelocity * .035 + Math.sin(time * 1.2) * .025;
+        const bar = getBarGeometry();
+        ctx.save();
+        ctx.beginPath();
+        for (let i = 0; i <= 40; i++) {
+          const angle = -1.2 + i * (2.4 / 40);
+          const arcX = width * (.5 + Math.sin(angle) * .34);
+          const arcY = height * (.11 + (1 - Math.cos(angle)) * .4);
+          if (i === 0) ctx.moveTo(arcX, arcY);
+          else ctx.lineTo(arcX, arcY);
+        }
+        ctx.setLineDash([4, 8]);
+        ctx.strokeStyle = "rgba(255,255,255,.2)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(tilt);
+        ctx.shadowColor = "rgba(10,57,76,.2)";
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.moveTo(-wing, 0);
+        ctx.bezierCurveTo(-wing * .78, -rise * .7, -wing * .34, -rise, 0, -rise);
+        ctx.bezierCurveTo(wing * .34, -rise, wing * .78, -rise * .7, wing, 0);
+        ctx.bezierCurveTo(wing * .72, -rise * .1, wing * .3, -rise * .55, 0, -rise * .55);
+        ctx.bezierCurveTo(-wing * .3, -rise * .55, -wing * .72, -rise * .1, -wing, 0);
+        ctx.closePath();
+        const canopy = ctx.createLinearGradient(-wing, 0, wing, 0);
+        canopy.addColorStop(0, "#7026a2");
+        canopy.addColorStop(.18, "#c32187");
+        canopy.addColorStop(.34, "#e93231");
+        canopy.addColorStop(.49, "#f18a25");
+        canopy.addColorStop(.63, "#e9d532");
+        canopy.addColorStop(.77, "#34a94c");
+        canopy.addColorStop(.9, "#138f9b");
+        canopy.addColorStop(1, "#245bb8");
+        ctx.fillStyle = canopy;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.save();
+        ctx.clip();
+        for (let panel = 1; panel < 8; panel++) {
+          const u = -1 + panel / 4;
+          const fullness = 1 - u * u;
+          const seamX = wing * u;
+          ctx.beginPath();
+          ctx.moveTo(seamX, -rise * fullness);
+          ctx.lineTo(seamX, -rise * .55 * fullness);
+          ctx.strokeStyle = "rgba(255,255,255,.48)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.beginPath();
+        ctx.moveTo(-wing, 0);
+        ctx.bezierCurveTo(-wing * .78, -rise * .7, -wing * .34, -rise, 0, -rise);
+        ctx.bezierCurveTo(wing * .34, -rise, wing * .78, -rise * .7, wing, 0);
+        ctx.strokeStyle = "rgba(255,255,255,.9)";
+        ctx.lineWidth = Math.max(3, span * .018);
+        ctx.lineCap = "round";
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-wing * .92, -rise * .09);
+        ctx.bezierCurveTo(-wing * .45, -rise * .48, wing * .45, -rise * .48, wing * .92, -rise * .09);
+        ctx.strokeStyle = "rgba(16,54,77,.38)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+
+        const cosTilt = Math.cos(tilt), sinTilt = Math.sin(tilt);
+        const leftTip = { x: x - wing * cosTilt, y: y - wing * sinTilt };
+        const rightTip = { x: x + wing * cosTilt, y: y + wing * sinTilt };
+        ctx.lineWidth = 1.35;
+        ctx.strokeStyle = "rgba(255,255,255,.72)";
+        ctx.beginPath(); ctx.moveTo(leftTip.x, leftTip.y); ctx.quadraticCurveTo((leftTip.x + bar.left.x) / 2 - 12, (leftTip.y + bar.left.y) / 2, bar.left.x, bar.left.y); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(rightTip.x, rightTip.y); ctx.quadraticCurveTo((rightTip.x + bar.right.x) / 2 + 12, (rightTip.y + bar.right.y) / 2, bar.right.x, bar.right.y); ctx.stroke();
+        ctx.strokeStyle = "rgba(255,255,255,.26)"; ctx.lineWidth = .8;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(bar.cx, bar.baseY); ctx.stroke();
+      }
+
+      function getBoardGeometry() {
+        const boardWidth = Math.min(width * .085, 54);
+        const boardLength = Math.min(height * .38, 300);
+        const boardY = height * .91;
+        const heading = Math.max(-.85, Math.min(.85, Math.atan2(kite.x * width - width * .5, boardY - kite.y * height)));
+        return { boardWidth, boardLength, boardY, heading };
+      }
+
+      function drawBoardWake() {
+        const strength = Math.max(0, Math.min(1, (speed - 7) / 26));
+        if (strength <= 0) return;
+        const { boardWidth, boardLength, boardY, heading } = getBoardGeometry();
+        ctx.save();
+        ctx.translate(width * .5, boardY);
+        ctx.rotate(heading);
+        ctx.lineCap = "round";
+        for (const side of [-1, 1]) {
+          for (let lane = 0; lane < 3; lane++) {
+            const start = boardWidth * (.57 + lane * .2);
+            const spread = strength * (8 + lane * 10);
+            ctx.beginPath();
+            ctx.moveTo(side * start, -boardLength * .45);
+            ctx.bezierCurveTo(
+              side * (start + spread * .18), -boardLength * .12,
+              side * (start + spread * .62), boardLength * .23,
+              side * (start + spread), boardLength * .62
+            );
+            ctx.strokeStyle = `rgba(218,255,248,${strength * (.12 + (2 - lane) * .055)})`;
+            ctx.lineWidth = .8 + strength * (2.2 - lane * .35);
+            ctx.stroke();
+          }
+        }
+        const particles = Math.round(4 + strength * 12);
+        for (let i = 0; i < particles; i++) {
+          const phase = (time * (.45 + strength * 1.8) + i / particles) % 1;
+          const side = i % 2 ? 1 : -1;
+          const y = -boardLength * .42 + phase * boardLength * 1.05;
+          const x = side * (boardWidth * .55 + strength * (5 + phase * 34));
+          ctx.beginPath();
+          ctx.ellipse(x, y, 1 + strength * 2.5, 2 + strength * 4, side * .14, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(232,255,250,${strength * (.16 + (1 - phase) * .38)})`;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawBoard() {
+        const { boardWidth, boardLength, boardY, heading } = getBoardGeometry();
+        ctx.save();
+        ctx.translate(width * .5, boardY);
+        ctx.rotate(heading);
+        ctx.fillStyle = "rgba(8,35,43,.35)";
+        ctx.beginPath(); ctx.ellipse(0, 6, boardWidth * .58, boardLength * .52, 0, 0, Math.PI * 2); ctx.fill();
+
+        const deck = ctx.createLinearGradient(-boardWidth, 0, boardWidth, 0);
+        deck.addColorStop(0, "#111821");
+        deck.addColorStop(.28, "#29313a");
+        deck.addColorStop(.55, "#111820");
+        deck.addColorStop(.82, "#252d36");
+        deck.addColorStop(1, "#0b1118");
+        ctx.beginPath();
+        ctx.moveTo(0, -boardLength * .5);
+        ctx.quadraticCurveTo(boardWidth * .42, -boardLength * .49, boardWidth * .52, -boardLength * .32);
+        ctx.lineTo(boardWidth * .45, boardLength * .22);
+        ctx.quadraticCurveTo(boardWidth * .38, boardLength * .46, 0, boardLength * .5);
+        ctx.quadraticCurveTo(-boardWidth * .38, boardLength * .46, -boardWidth * .45, boardLength * .22);
+        ctx.lineTo(-boardWidth * .52, -boardLength * .32);
+        ctx.quadraticCurveTo(-boardWidth * .42, -boardLength * .49, 0, -boardLength * .5);
+        ctx.closePath();
+        ctx.fillStyle = deck;
+        ctx.fill();
+        ctx.strokeStyle = "#e7bb32";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.clip();
+        const nose = ctx.createLinearGradient(0, -boardLength * .5, 0, -boardLength * .16);
+        nose.addColorStop(0, "#f5d431");
+        nose.addColorStop(.32, "#f5a12b");
+        nose.addColorStop(.72, "#f04d31");
+        nose.addColorStop(1, "rgba(238,61,44,.12)");
+        ctx.fillStyle = nose;
+        ctx.fillRect(-boardWidth, -boardLength * .5, boardWidth * 2, boardLength * .34);
+
+        ctx.strokeStyle = "rgba(236,241,239,.17)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(0, -boardLength * .2); ctx.quadraticCurveTo(-boardWidth * .22, boardLength * .08, 0, boardLength * .38); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -boardLength * .2); ctx.quadraticCurveTo(boardWidth * .22, boardLength * .08, 0, boardLength * .38); ctx.stroke();
+
+        const accent = ctx.createLinearGradient(-boardWidth * .24, 0, boardWidth * .24, 0);
+        accent.addColorStop(0, "#e94832");
+        accent.addColorStop(.5, "#f5bd32");
+        accent.addColorStop(1, "#e94832");
+        ctx.fillStyle = accent;
+        ctx.fillRect(-boardWidth * .24, boardLength * .02, boardWidth * .48, boardLength * .035);
+
+        for (const footY of [-boardLength * .04, boardLength * .16]) {
+          ctx.fillStyle = "rgba(4,9,14,.78)";
+          ctx.beginPath(); ctx.ellipse(0, footY, boardWidth * .34, boardLength * .075, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#747e84";
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(-boardWidth * .31, footY); ctx.quadraticCurveTo(0, footY - boardLength * .035, boardWidth * .31, footY); ctx.stroke();
+          ctx.strokeStyle = "rgba(255,255,255,.2)";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(-boardWidth * .31, footY + 5); ctx.lineTo(boardWidth * .31, footY + 5); ctx.stroke();
+        }
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function drawBar() {
+        const { cx, baseY, barWidth, left, right, hook } = getBarGeometry();
+        ctx.save();
+        ctx.strokeStyle = "rgba(225,242,235,.72)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(cx, baseY); ctx.lineTo(hook.x, hook.y); ctx.stroke();
+        ctx.lineCap = "round";
+        ctx.lineWidth = 15;
+        ctx.strokeStyle = "#172d35";
+        ctx.beginPath(); ctx.moveTo(left.x, left.y); ctx.lineTo(right.x, right.y); ctx.stroke();
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = powered ? "#f5f1df" : "#a8c3c5";
+        const gripStart = { x: left.x + (right.x - left.x) * .24, y: left.y + (right.y - left.y) * .24 };
+        const gripEnd = { x: left.x + (right.x - left.x) * .76, y: left.y + (right.y - left.y) * .76 };
+        ctx.beginPath(); ctx.moveTo(gripStart.x, gripStart.y); ctx.lineTo(gripEnd.x, gripEnd.y); ctx.stroke();
+        ctx.fillStyle = "#d95f42";
+        for (const point of [left, right]) {
+          ctx.beginPath(); ctx.arc(point.x, point.y, 8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = "#273d42";
+        ctx.beginPath(); ctx.roundRect(cx - 19, baseY - 8, 38, 16, 7); ctx.fill();
+        ctx.strokeStyle = "rgba(20,43,49,.72)"; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(left.x + 10, left.y + 4); ctx.quadraticCurveTo(cx - 45, baseY + 28, cx - 43, height + 14); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(right.x - 10, right.y + 4); ctx.quadraticCurveTo(cx + 45, baseY + 28, cx + 43, height + 14); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(hook.x - 7, hook.y - 5); ctx.quadraticCurveTo(hook.x + 7, hook.y - 10, hook.x + 7, hook.y - 1); ctx.quadraticCurveTo(hook.x + 6, hook.y + 5, hook.x, hook.y + 3); ctx.stroke();
+        ctx.fillStyle = "#d7a582";
+        ctx.beginPath(); ctx.ellipse(left.x + 13, left.y + 2, 14, 9, -.25, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(right.x - 13, right.y + 2, 14, 9, .25, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+
+      function getBarGeometry() {
+        const baseY = height * .81 + barDrop + barImpact * Math.sin(time * 34) * 12;
+        const hook = { x: width * .5, y: height * .965 };
+        const kiteX = kite.x * width, kiteY = kite.y * height;
+        const lineRatio = Math.max(0, Math.min(1, (baseY - kiteY) / (hook.y - kiteY)));
+        const cx = kiteX + (hook.x - kiteX) * lineRatio;
+        const barWidth = Math.min(width * .32, 310);
+        const angle = Math.max(-1.05, Math.min(1.05, -kite.angle * .7 - kite.bank * .4 + barImpact * Math.sin(time * 28) * .1));
+        const halfLength = barWidth / 2;
+        const left = { x: cx - Math.cos(angle) * halfLength, y: baseY + Math.sin(angle) * halfLength };
+        const right = { x: cx + Math.cos(angle) * halfLength, y: baseY - Math.sin(angle) * halfLength };
+        return { cx, baseY, barWidth, left, right, hook };
+      }
+
+      function update(dt) {
+        const steering = (keys.has("ArrowRight") || keys.has("d") || keys.has("D") ? 1 : 0)
+          - (keys.has("ArrowLeft") || keys.has("a") || keys.has("A") ? 1 : 0);
+        if (steering) kite.lastDirection = steering;
+        kite.bank += (steering * .75 - kite.bank) * Math.min(1, dt * 16);
+        kite.angularVelocity += steering * 2.8 * dt;
+        const side = Math.sign(kite.angle) || kite.lastDirection;
+        if (keys.has("ArrowDown") || keys.has("s") || keys.has("S")) kite.angularVelocity += side * 1.8 * dt;
+        if (keys.has("ArrowUp") || keys.has("w") || keys.has("W")) kite.angularVelocity -= side * 1.8 * dt;
+        kite.angularVelocity *= Math.pow(.88, dt * 60);
+        kite.angle = Math.max(-1.2, Math.min(1.2, kite.angle + kite.angularVelocity * dt));
+        if (Math.abs(kite.angle) >= 1.2 && Math.sign(kite.angle) === Math.sign(kite.angularVelocity)) kite.angularVelocity = 0;
+        kite.x = .5 + Math.sin(kite.angle) * .34;
+        kite.y = .11 + (1 - Math.cos(kite.angle)) * .4;
+        barDrop += ((powered ? 28 : 0) - barDrop) * Math.min(1, dt * 12);
+        barImpact *= Math.pow(.78, dt * 60);
+        const powerZone = Math.pow((1 - Math.cos(Math.abs(kite.angle))) / (1 - Math.cos(1.2)), 1.7);
+        const targetSpeed = powered ? 9 + powerZone * 24 : 7 + powerZone * 8;
+        speed += (targetSpeed - speed) * Math.min(1, dt * .7);
+        speedDisplay.textContent = Math.round(speed).toString();
+      }
+
+      let previous = 0;
+      function frame(now) {
+        const dt = Math.min(.04, (now - previous) / 1000 || 0);
+        previous = now;
+        time += dt;
+        update(dt);
+        drawSky();
+        drawWater();
+        drawBoardWake();
+        drawBoard();
+        drawKite();
+        drawBar();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      window.addEventListener("keydown", event => {
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
+        const firstPress = !keys.has(event.key);
+        keys.add(event.key);
+        if (event.key === " " && firstPress) {
+          powered = true;
+          barImpact = 1;
+        }
+      });
+      window.addEventListener("keyup", event => {
+        keys.delete(event.key);
+        if (event.key === " ") powered = false;
+      });
+      window.addEventListener("blur", () => { keys.clear(); powered = false; });
+      document.querySelectorAll(".mobile-controls button").forEach(button => {
+        const key = button.dataset.key;
+        button.addEventListener("pointerdown", event => { event.preventDefault(); keys.add(key); button.setPointerCapture(event.pointerId); });
+        const release = () => keys.delete(key);
+        button.addEventListener("pointerup", release);
+        button.addEventListener("pointercancel", release);
+        button.addEventListener("lostpointercapture", release);
+      });
+    })();
+  </script>
+</body>
+</html>
